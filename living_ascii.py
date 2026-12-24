@@ -8,13 +8,12 @@ Run     :  python living_ascii.py                 (uses ./photo.png)
            python living_ascii.py path/to/me.png  (any image you like)
            python living_ascii.py me.png --pick-eyes   (click the eyes yourself, saved for next time)
 
-The portrait blinks by itself every few seconds. It finds the eyes by itself: saved clicks (me.eyes.json) -> MediaPipe face landmarks
+Blinking is off by default (BLINK = True turns it on). It then finds the eyes by itself: saved clicks (me.eyes.json) -> MediaPipe face landmarks
 (pip install mediapipe, optional) -> otherwise no blinking.
 
 Controls
     move mouse ........ characters get pushed away + swirl around the cursor
     left click ........ shock-wave burst
-    hold right click .. pull characters toward the cursor (black-hole)
     mouse wheel ....... bigger / smaller influence radius
     R ................. replay the intro animation
     S ................. save a screenshot
@@ -58,7 +57,7 @@ DIM_GREEN = 0.8                 # dim green foliage behind the subject (0 = off)
 CIRCLE_CROP = False             # True = keep only a circular part of the photo
 
 # --- blinking ---------------------------------------------------------
-BLINK = True
+BLINK = False                   # True = blink every few seconds
 BLINK_EVERY = (7.0, 14.0)       # seconds between blinks (random)
 BLINK_SECONDS = 0.22            # how long one blink lasts
 # where the eyes are, as fractions of the square photo:
@@ -78,7 +77,6 @@ REPEL = 4.2                     # push strength
 SWIRL = 1.6                     # sideways swirl around the cursor
 DRAG = 0.10                     # how much a fast mouse drags characters along
 BURST = 30.0                    # left-click shock-wave strength
-ATTRACT = 3.0                   # right-click pull strength
 INTRO_SECONDS = 2.2             # how long the "assemble" sweep takes
 # =====================================================================
 
@@ -389,7 +387,7 @@ class ParticleField:
         self.set_blink(0.0)
 
     # -- one physics step.  s = elapsed frames at 60 fps (1.0 = normal)
-    def step(self, s, mouse=None, mouse_vel=(0, 0), attract=False, burst=False):
+    def step(self, s, mouse=None, mouse_vel=(0, 0), burst=False):
         self.t += s / 60.0
         active = (self.t >= self.delay).astype(np.float32)[:, None]
 
@@ -402,12 +400,8 @@ class ParticleField:
             swirl_dir = np.stack([-dirn[:, 1], dirn[:, 0]], 1)
 
             fall = np.clip(1.0 - d / self.radius, 0, 1) ** 2
-            if attract:
-                wide = np.clip(1.0 - d / (self.radius * 1.8), 0, 1) ** 1.5
-                acc += -dirn * (wide * ATTRACT)[:, None] + swirl_dir * (wide * ATTRACT * 0.9)[:, None]
-            else:
-                acc += dirn * (fall * REPEL)[:, None]
-                acc += swirl_dir * (fall * SWIRL)[:, None]
+            acc += dirn * (fall * REPEL)[:, None]
+            acc += swirl_dir * (fall * SWIRL)[:, None]
             acc += np.asarray(mouse_vel, dtype=np.float32) * (fall * DRAG)[:, None]
 
             if burst:
@@ -509,7 +503,7 @@ def main():
     blink = make_blink(path, cols, rows, eyes) if eyes else None
     field = ParticleField(image_to_grid(path, cols, rows), origin, blink=blink)
 
-    help_lines = ["move: repel   |  L-click: burst   |  hold R-click: attract",
+    help_lines = ["move: repel   |  L-click: burst",
                   "wheel: radius |  R: replay  |  S: save  |  H: hide  |  ESC: quit"]
     show_help = True
     pmx, pmy = pygame.mouse.get_pos()
@@ -550,7 +544,6 @@ def main():
         field.step(s,
                    mouse=(mx, my) if inside else None,
                    mouse_vel=(mvx, mvy),
-                   attract=pygame.mouse.get_pressed()[2],
                    burst=burst)
 
         screen.fill(BG_COLOR)
